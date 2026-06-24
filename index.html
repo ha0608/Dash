@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberArk Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root { --primary-blue: #005eb8; --primary-hover: #004c97; --bg-body: #f4f6f8; --bg-surface: #ffffff; --text-main: #1a1a1a; --text-muted: #666666; --border-light: #e0e0e0; --success-color: #008a00; --danger-color: #d10000; --warning-color: #e67300; --sidebar-width: 260px; }
+        body { font-family: 'Inter', sans-serif; margin: 0; padding: 0; background-color: var(--bg-body); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; }
+        
+        /* ================= SSO LOGIN SCREEN STYLES ================= */
+        #login-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: #0f1c2d; display: flex; align-items: center; justify-content: center; z-index: 9999; }
+        .login-card { background: white; padding: 40px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); width: 100%; max-width: 400px; text-align: center; }
+        .login-logo { font-size: 28px; margin-bottom: 16px; color: var(--primary-blue); font-weight: 700; }
+        .login-title { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+        .login-subtitle { color: var(--text-muted); font-size: 14px; margin-bottom: 32px; line-height: 1.5; }
+        .sso-btn { background-color: var(--primary-blue); color: white; border: none; padding: 14px; border-radius: 8px; width: 100%; font-size: 15px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: 0.2s; }
+        .sso-btn:hover { background-color: var(--primary-hover); }
+        .loading-spinner { border: 3px solid rgba(255,255,255,0.3); border-radius: 50%; border-top: 3px solid white; width: 18px; height: 18px; animation: spin 1s linear infinite; display: none; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* ================= MAIN APP STYLES (Hidden Initially) ================= */
+        #app-container { display: none; width: 100%; height: 100%; }
+
+        /* Sidebar */
+        .sidebar { width: var(--sidebar-width); background-color: #0f1c2d; color: white; display: flex; flex-direction: column; padding: 24px 0; }
+        .logo { font-size: 20px; font-weight: 700; color: white; padding: 0 24px; margin-bottom: 40px; display: flex; align-items: center; gap: 10px; }
+        .nav-menu { list-style: none; padding: 0; margin: 0; }
+        .nav-item { padding: 14px 24px; margin: 4px 16px; border-radius: 6px; cursor: pointer; color: #aeb5bd; font-weight: 500; display: flex; align-items: center; gap: 12px; transition: 0.2s;}
+        .nav-item:hover { background-color: #1e2c3a; color: white; }
+        .nav-item.active { background-color: var(--primary-blue); color: white; }
+        
+        /* Main Layout */
+        .main-wrapper { flex: 1; display: flex; flex-direction: column; overflow-y: auto; }
+        .header { height: 70px; background-color: var(--bg-surface); border-bottom: 1px solid var(--border-light); display: flex; align-items: center; justify-content: space-between; padding: 0 32px; flex-shrink: 0; }
+        .header-title { font-size: 20px; font-weight: 600; color: #0f1c2d; }
+        .user-profile { display: flex; align-items: center; gap: 16px; font-weight: 500; }
+        .role-simulator { background: #fff5e6; border: 1px solid #ffd699; padding: 6px 12px; border-radius: 6px; font-size: 13px; color: #b35900; }
+        .avatar { width: 36px; height: 36px; border-radius: 50%; background-color: var(--primary-blue); color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+        .logout-btn { background-color: #3b82f6; color: white; border: none; padding: 8px 16px; border-radius: 20px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.2s; margin-left: 10px; }
+        .logout-btn:hover { background-color: #2563eb; }
+        .content { padding: 32px; }
+        
+        /* Reusable UI Components */
+        .panel { background: var(--bg-surface); padding: 24px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); margin-bottom: 24px; border: 1px solid var(--border-light); }
+        .panel-title { font-size: 18px; font-weight: 600; margin-top: 0; margin-bottom: 20px; color: #0f1c2d; }
+        input[type="text"], select { width: 100%; padding: 12px; font-size: 14px; border: 1px solid var(--border-light); border-radius: 6px; margin-bottom: 16px; box-sizing: border-box; font-family: inherit; }
+        input[type="text"]:focus, select:focus { outline: none; border-color: var(--primary-blue); }
+        button.btn-primary { background-color: var(--primary-blue); color: white; border: none; border-radius: 6px; padding: 12px 20px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+        button.btn-primary:hover:not(:disabled) { background-color: var(--primary-hover); }
+        button.btn-primary:disabled { background-color: #cccccc; cursor: not-allowed; }
+        
+        /* View specific styles */
+        .view-section { display: none; }
+        .view-section.active-view { display: block; }
+        
+        /* Home Screen Cards */
+        .home-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-top: 40px; }
+        .home-card { background: #162436; border: 1px solid #2a3b4e; border-radius: 12px; padding: 40px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: 0.2s; color: white; text-align: center; }
+        .home-card:hover { transform: translateY(-4px); border-color: var(--primary-blue); box-shadow: 0 8px 16px rgba(0,0,0,0.1); }
+        .home-card-icon { font-size: 40px; margin-bottom: 16px; }
+        .home-card-title { font-size: 18px; font-weight: 600; }
+
+        /* Account Management Split View */
+        .split-view { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .list-group { border: 1px solid var(--border-light); border-radius: 6px; overflow: hidden; background: white; }
+        .list-item { padding: 12px 16px; border-bottom: 1px solid var(--border-light); cursor: pointer; font-size: 14px; font-weight: 500; transition: 0.2s; }
+        .list-item:hover { background: #f8f9fa; }
+        .list-item.selected { background: #e6f0fa; border-left: 4px solid var(--primary-blue); }
+        
+        .details-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; font-size: 14px; }
+        .detail-label { color: var(--text-muted); font-weight: 500; }
+        .detail-value { font-weight: 600; color: var(--text-main); }
+        .empty-state { text-align: center; padding: 40px; color: var(--text-muted); font-size: 14px; }
+
+        /* Tables */
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th { background: #f8f9fa; padding: 12px; text-align: left; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border-light); }
+        td { padding: 12px; border-bottom: 1px solid var(--border-light); }
+        .status-badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+        .status-pending { background: #fff3cd; color: #856404; }
+        .status-approved { background: #d4edda; color: #155724; }
+        .status-rejected { background: #f8d7da; color: #721c24; }
+        
+        /* Quick Alerts */
+        .alert { padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; display: none; }
+        .alert-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+
+    </style>
+</head>
+<body>
+
+    <!-- ================= 1. THE LOGIN SCREEN ================= -->
+    <div id="login-overlay">
+        <div class="login-card">
+            <div class="login-logo">🛡️ CyberArk Dashboard</div>
+            <div class="login-subtitle" style="margin-top: 10px;">Secured by Azure Active Directory. Please authenticate to access privileged accounts.</div>
+            
+            <button id="ssoBtn" class="sso-btn" onclick="executeSSOLogin()">
+                <span id="btnText">Login with Corporate SSO</span>
+                <div id="btnSpinner" class="loading-spinner"></div>
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= 2. THE MAIN APPLICATION ================= -->
+    <div id="app-container">
+        
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="logo">🛡️ CyberArk Dashboard</div>
+            <ul class="nav-menu">
+                <li class="nav-item active" onclick="switchView('home', this)">🏠 Home</li>
+                <li class="nav-item" onclick="switchView('admin', this)">🛡️ Administration</li>
+                <li class="nav-item" onclick="switchView('acct-mgmt', this)">🗄️ Account Management</li>
+                <li class="nav-item" onclick="switchView('approvals', this)">✅ My Approvals</li>
+                <li class="nav-item" onclick="switchView('requests', this)">📋 Requests</li>
+            </ul>
+        </div>
+
+        <!-- Main Wrapper -->
+        <div class="main-wrapper">
+            <div class="header">
+                <div class="header-title" id="pageHeaderTitle">CyberArk Dashboard</div>
+                <div class="user-profile">
+                    <!-- Role Simulator Dropdown -->
+                    <div class="role-simulator">
+                        <label><strong>Role Simulator:</strong> </label>
+                        <!-- ADDED onchange trigger to update views automatically when role switches -->
+                        <select id="userRoleSelect" onchange="handleRoleChange()" style="margin:0; padding: 4px; width:auto; border:none; background:transparent; font-weight:bold;">
+                            <option value="am_user">AM User (Requires Approval)</option>
+                            <option value="safe_owner">Safe Owner (Direct Execution)</option>
+                        </select>
+                    </div>
+                    <!-- Personalized User Profile -->
+                    <div class="avatar">H</div> Harshit
+                    <!-- Logout Button -->
+                    <button class="logout-btn" onclick="executeLogout()">Logout</button>
+                </div>
+            </div>
+
+            <div class="content">
+
+                <!-- ================= VIEW: HOME ================= -->
+                <div id="view-home" class="view-section active-view">
+                    <div style="text-align: center; margin-top: 20px;">
+                        <h2 style="color: #0f1c2d;">Welcome to CyberArk Dashboard</h2>
+                        <p style="color: var(--text-muted);">Select a module below to manage vault operations and approvals.</p>
+                    </div>
+                    
+                    <div class="home-grid">
+                        <div class="home-card" onclick="document.querySelectorAll('.nav-item')[1].click()">
+                            <div class="home-card-icon">🛡️</div>
+                            <div class="home-card-title">Administration</div>
+                        </div>
+                        <div class="home-card" onclick="document.querySelectorAll('.nav-item')[2].click()">
+                            <div class="home-card-icon">🗄️</div>
+                            <div class="home-card-title">Account Management</div>
+                        </div>
+                        <div class="home-card" onclick="document.querySelectorAll('.nav-item')[3].click()">
+                            <div class="home-card-icon">✅</div>
+                            <div class="home-card-title">My Approvals</div>
+                        </div>
+                        <div class="home-card" onclick="document.querySelectorAll('.nav-item')[4].click()">
+                            <div class="home-card-icon">📋</div>
+                            <div class="home-card-title">Requests</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= VIEW: ADMINISTRATION ================= -->
+                <div id="view-admin" class="view-section">
+                    <div class="panel" style="max-width: 800px; margin: 0 auto;">
+                        <h3 class="panel-title">Move Accounts</h3>
+                        <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 24px;">Safe Owners bypass approvals. AM Users generate an approval request.</p>
+                        
+                        <div id="adminAlert" class="alert alert-success"></div>
+
+                        <label style="font-size: 14px; font-weight: 600;">1. Select Account to Move</label>
+                        <select id="moveAccountSelect">
+                            <option value="root_db_1 (Safe_DB_Dev)">root_db_1 (Safe_DB_Dev)</option>
+                            <option value="Administrator_Web (Safe_Windows_Dev)">Administrator_Web (Safe_Windows_Dev)</option>
+                            <option value="svc_oracle (Safe_Prod_Core)">svc_oracle (Safe_Prod_Core)</option>
+                        </select>
+
+                        <label style="font-size: 14px; font-weight: 600;">2. Select Destination Safe</label>
+                        <select id="moveTargetSafe">
+                            <option value="Safe_Production_Core">Safe_Production_Core</option>
+                            <option value="Safe_Database_Admins">Safe_Database_Admins</option>
+                            <option value="Safe_Archive_2026">Safe_Archive_2026</option>
+                        </select>
+
+                        <button class="btn-primary" style="width: 100%;" onclick="executeMoveLogic()">Execute / Request Move</button>
+                    </div>
+                </div>
+
+                <!-- ================= VIEW: ACCOUNT MANAGEMENT ================= -->
+                <div id="view-acct-mgmt" class="view-section">
+                    <div class="panel">
+                        <h3 class="panel-title">Account Information Viewer</h3>
+                        
+                        <div style="margin-bottom: 24px; max-width: 400px;">
+                            <label style="font-size: 14px; font-weight: 600;">Select Permitted Safe</label>
+                            <select id="amSafeSelect" onchange="loadAccountsForSafe()">
+                                <option value="" disabled selected>Choose a Safe...</option>
+                                <option value="Safe_Windows_Dev">Safe_Windows_Dev</option>
+                                <option value="Safe_DB_Prod">Safe_DB_Prod</option>
+                            </select>
+                        </div>
+
+                        <div class="split-view">
+                            <!-- Left: Account List -->
+                            <div>
+                                <h4 style="margin-top:0;">Accounts</h4>
+                                <div class="list-group" id="amAccountList">
+                                    <div class="empty-state">Select a safe to view accounts.</div>
+                                </div>
+                            </div>
+
+                            <!-- Right: Details Pane -->
+                            <div>
+                                <h4 style="margin-top:0;">Account Details</h4>
+                                <div class="panel" style="background: #f8f9fa; margin-bottom: 0;" id="amAccountDetails">
+                                    <div class="empty-state">Click an account to view details.</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ================= VIEW: MY APPROVALS ================= -->
+                <div id="view-approvals" class="view-section">
+                    <div class="panel">
+                        <h3 class="panel-title">Track My Requests</h3>
+                        
+                        <div style="display: flex; gap: 16px; margin-bottom: 20px;">
+                            <input type="text" id="myApprovalsSearch" placeholder="🔍 Search by Request No..." onkeyup="renderMyApprovals()" style="margin-bottom:0;">
+                            <select id="myApprovalsFilter" onchange="renderMyApprovals()" style="margin-bottom:0; width: 200px;">
+                                <option value="ALL">All Statuses</option>
+                                <option value="Pending">Pending</option>
+                                <option value="Approved">Approved</option>
+                                <option value="Rejected">Rejected</option>
+                            </select>
+                        </div>
+
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Request No.</th>
+                                    <th>Account</th>
+                                    <th>Target Safe</th>
+                                    <th>Date Submitted</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="myApprovalsTableBody">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ================= VIEW: REQUESTS (For Safe Owners) ================= -->
+                <div id="view-requests" class="view-section">
+                    <div class="panel">
+                        <h3 class="panel-title">Pending Approvals Queue</h3>
+                        <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 24px;">Review and action account move requests submitted by AM Users.</p>
+                        
+                        <div id="requestAlert" class="alert alert-success"></div>
+
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Request No.</th>
+                                    <th>Requester</th>
+                                    <th>Account</th>
+                                    <th>Target Safe</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="requestsTableBody">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ================= SSO LOGIN / LOGOUT SIMULATION =================
+        function executeSSOLogin() {
+            const btnText = document.getElementById('btnText');
+            const btnSpinner = document.getElementById('btnSpinner');
+            const ssoBtn = document.getElementById('ssoBtn');
+            
+            // UI Loading State
+            btnText.innerText = "Authenticating (SAML)...";
+            btnSpinner.style.display = "block";
+            ssoBtn.style.opacity = "0.8";
+            ssoBtn.disabled = true;
+
+            // Simulate the delay of reaching out to Azure AD / Okta
+            setTimeout(() => {
+                // Hide the login screen, show the app
+                document.getElementById('login-overlay').style.display = "none";
+                document.getElementById('app-container').style.display = "flex";
+                
+                // Reset Login Button for next time
+                btnText.innerText = "Login with Corporate SSO";
+                btnSpinner.style.display = "none";
+                ssoBtn.style.opacity = "1";
+                ssoBtn.disabled = false;
+            }, 1200); // 1.2 second simulated delay
+        }
+
+        function executeLogout() {
+            // Hide the app, show the login screen
+            document.getElementById('app-container').style.display = "none";
+            document.getElementById('login-overlay').style.display = "flex";
+            
+            // Route back to 'Home' tab automatically for next login
+            document.querySelectorAll('.nav-item')[0].click();
+        }
+
+        // ================= ROLE HANDLING =================
+        function handleRoleChange() {
+            // Re-evaluate the Views dynamically when the role changes
+            renderRequests();
+        }
+
+        // ================= GLOBAL MOCK DATABASE =================
+        let globalRequests = [
+            { reqNo: "REQ-9001", requester: "Harshit (AM User)", account: "Server01_Admin", target: "Safe_Archive", status: "Approved", date: "2026-06-20" },
+            { reqNo: "REQ-9002", requester: "Harshit (AM User)", account: "Linux_Root", target: "Safe_Prod_Core", status: "Rejected", date: "2026-06-20" }
+        ];
+
+        const mockAccountData = {
+            "Safe_Windows_Dev": [
+                { name: "Administrator_Web", user: "Administrator", platform: "Windows Domain", address: "10.0.5.55" },
+                { name: "IIS_App_Pool", user: "svc_iis", platform: "Windows Local", address: "10.0.5.56" }
+            ],
+            "Safe_DB_Prod": [
+                { name: "root_db_1", user: "root", platform: "MySQL", address: "192.168.1.10" },
+                { name: "oracle_sys", user: "sysdba", platform: "Oracle", address: "192.168.1.11" }
+            ]
+        };
+
+        // ================= NAVIGATION LOGIC =================
+        function switchView(viewId, element) {
+            document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+            element.classList.add('active');
+            
+            document.querySelectorAll('.view-section').forEach(view => view.classList.remove('active-view'));
+            document.getElementById('view-' + viewId).classList.add('active-view');
+
+            const headerTitle = document.getElementById('pageHeaderTitle');
+            const titles = {
+                'home': 'CyberArk Dashboard',
+                'admin': 'Administration',
+                'acct-mgmt': 'Account Management',
+                'approvals': 'My Approvals',
+                'requests': 'Requests Queue'
+            };
+            headerTitle.innerText = titles[viewId];
+
+            if(viewId === 'approvals') renderMyApprovals();
+            if(viewId === 'requests') renderRequests();
+        }
+
+        // ================= ADMINISTRATION LOGIC =================
+        function executeMoveLogic() {
+            const role = document.getElementById('userRoleSelect').value;
+            const account = document.getElementById('moveAccountSelect').value;
+            const targetSafe = document.getElementById('moveTargetSafe').value;
+            const alertBox = document.getElementById('adminAlert');
+
+            if (role === 'safe_owner') {
+                alertBox.className = 'alert alert-success';
+                alertBox.innerText = `✅ Success: Safe Owner privileges confirmed. Account ${account} moved directly to ${targetSafe}.`;
+                alertBox.style.display = 'block';
+            } else {
+                const reqNo = "REQ-" + Math.floor(Math.random() * 9000 + 1000);
+                
+                globalRequests.push({
+                    reqNo: reqNo,
+                    requester: "Harshit (AM User)",
+                    account: account,
+                    target: targetSafe,
+                    status: "Pending",
+                    date: new Date().toISOString().split('T')[0]
+                });
+
+                alertBox.className = 'alert alert-success';
+                alertBox.style.background = '#fff3cd';
+                alertBox.style.color = '#856404';
+                alertBox.style.borderColor = '#ffeeba';
+                alertBox.innerText = `⏳ Request Submitted: You are an AM User. Request ${reqNo} sent to Safe Owner for approval.`;
+                alertBox.style.display = 'block';
+            }
+
+            setTimeout(() => { alertBox.style.display = 'none'; }, 4000);
+        }
+
+        // ================= ACCOUNT MANAGEMENT LOGIC =================
+        function loadAccountsForSafe() {
+            const safe = document.getElementById('amSafeSelect').value;
+            const listContainer = document.getElementById('amAccountList');
+            const detailsContainer = document.getElementById('amAccountDetails');
+            
+            detailsContainer.innerHTML = `<div class="empty-state">Click an account to view details.</div>`;
+            
+            if (!mockAccountData[safe]) return;
+
+            let html = '';
+            mockAccountData[safe].forEach((acc) => {
+                const accJson = encodeURIComponent(JSON.stringify({...acc, safeName: safe}));
+                html += `<div class="list-item" onclick="showAccountDetails('${accJson}', this)">${acc.name}</div>`;
+            });
+            listContainer.innerHTML = html;
+        }
+
+        function showAccountDetails(accJson, element) {
+            document.querySelectorAll('.list-item').forEach(el => el.classList.remove('selected'));
+            element.classList.add('selected');
+
+            const acc = JSON.parse(decodeURIComponent(accJson));
+            const detailsContainer = document.getElementById('amAccountDetails');
+
+            detailsContainer.innerHTML = `
+                <div class="details-grid">
+                    <div class="detail-label">Safe Name</div>
+                    <div class="detail-value">${acc.safeName}</div>
+                    
+                    <div class="detail-label">Account Name</div>
+                    <div class="detail-value">${acc.name}</div>
+                    
+                    <div class="detail-label">User Name</div>
+                    <div class="detail-value">${acc.user}</div>
+                    
+                    <div class="detail-label">Platform Name</div>
+                    <div class="detail-value">${acc.platform}</div>
+                    
+                    <div class="detail-label">Address / Server</div>
+                    <div class="detail-value">${acc.address}</div>
+                </div>
+            `;
+        }
+
+        // ================= MY APPROVALS LOGIC =================
+        function renderMyApprovals() {
+            const search = document.getElementById('myApprovalsSearch').value.toLowerCase();
+            const filter = document.getElementById('myApprovalsFilter').value;
+            const tbody = document.getElementById('myApprovalsTableBody');
+            
+            let html = '';
+            globalRequests.forEach(req => {
+                if (search && !req.reqNo.toLowerCase().includes(search)) return;
+                if (filter !== 'ALL' && req.status !== filter) return;
+
+                const badgeClass = req.status === 'Pending' ? 'status-pending' : (req.status === 'Approved' ? 'status-approved' : 'status-rejected');
+                
+                html += `
+                    <tr>
+                        <td style="font-weight:600; color:var(--primary-blue);">${req.reqNo}</td>
+                        <td>${req.account}</td>
+                        <td>${req.target}</td>
+                        <td>${req.date}</td>
+                        <td><span class="status-badge ${badgeClass}">${req.status}</span></td>
+                    </tr>
+                `;
+            });
+
+            if (html === '') html = '<tr><td colspan="5" class="empty-state">No requests found.</td></tr>';
+            tbody.innerHTML = html;
+        }
+
+        // ================= REQUESTS QUEUE LOGIC =================
+        function renderRequests() {
+            const tbody = document.getElementById('requestsTableBody');
+            const currentRole = document.getElementById('userRoleSelect').value;
+            let html = '';
+            
+            // --- SECURITY ENFORCEMENT: RBAC CHECK ---
+            if (currentRole === 'am_user') {
+                html = `
+                    <tr>
+                        <td colspan="5" class="empty-state" style="color: var(--danger-color); font-weight: 500; font-size: 15px; padding: 60px;">
+                            <div style="font-size: 32px; margin-bottom: 12px;">⛔</div>
+                            Access Denied<br>
+                            <span style="font-size: 13px; color: var(--text-muted); font-weight: 400; display: block; margin-top: 8px;">
+                                Your current role (AM User) does not have authorization to review or approve system requests. <br>Please contact a Safe Owner.
+                            </span>
+                        </td>
+                    </tr>`;
+                tbody.innerHTML = html;
+                return; // Stop execution, don't render any data
+            }
+
+            // --- RENDER FOR SAFE OWNERS ---
+            const pendingRequests = globalRequests.filter(r => r.status === 'Pending');
+
+            pendingRequests.forEach(req => {
+                html += `
+                    <tr>
+                        <td style="font-weight:600;">${req.reqNo}</td>
+                        <td>${req.requester}</td>
+                        <td>${req.account}</td>
+                        <td>${req.target}</td>
+                        <td>
+                            <button onclick="actionRequest('${req.reqNo}', 'Approved')" style="background:#008a00; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; margin-right:8px;">Approve</button>
+                            <button onclick="actionRequest('${req.reqNo}', 'Rejected')" style="background:#d10000; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Reject</button>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            if (html === '') html = '<tr><td colspan="5" class="empty-state">No pending requests require your approval.</td></tr>';
+            tbody.innerHTML = html;
+        }
+
+        function actionRequest(reqNo, action) {
+            // Secondary Security Check just in case
+            if(document.getElementById('userRoleSelect').value !== 'safe_owner') {
+                alert("Unauthorized Action.");
+                return;
+            }
+
+            const reqIndex = globalRequests.findIndex(r => r.reqNo === reqNo);
+            if (reqIndex > -1) {
+                globalRequests[reqIndex].status = action;
+            }
+            
+            const alertBox = document.getElementById('requestAlert');
+            alertBox.innerText = `✅ Request ${reqNo} has been ${action}.`;
+            alertBox.style.display = 'block';
+            
+            renderRequests();
+            
+            setTimeout(() => { alertBox.style.display = 'none'; }, 3000);
+        }
+    </script>
+</body>
+</html>
